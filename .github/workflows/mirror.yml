@@ -1,0 +1,24 @@
+name: mirror-claude-vm
+
+on:
+  workflow_dispatch:
+
+jobs:
+  mirror:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: Download rootfs.vhdx.zst from Anthropic
+        run: |
+          curl -sL --retry 3 -o rootfs.vhdx.zst "https://downloads.claude.ai/vms/linux/x64/2a762adfc2eea13eca0d113a2e6452ff00ae3f62/rootfs.vhdx.zst"
+          ls -la rootfs.vhdx.zst
+          echo "SIZE_BYTES=$(stat -c%s rootfs.vhdx.zst)" >> "$GITHUB_ENV"
+      - name: Publish Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create claude-vm-2a762adf rootfs.vhdx.zst \
+            --repo "${{ github.repository }}" \
+            --title "Claude VM rootfs (2a762adf)" \
+            --notes "Mirrored from downloads.claude.ai/vms/linux/x64/2a762adfc2eea13eca0d113a2e6452ff00ae3f62/rootfs.vhdx.zst"
+          echo "Release published"
