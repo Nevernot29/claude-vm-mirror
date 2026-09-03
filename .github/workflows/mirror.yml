@@ -11,14 +11,20 @@ jobs:
       - name: Download rootfs.vhdx.zst from Anthropic
         run: |
           curl -sL --retry 3 -o rootfs.vhdx.zst "https://downloads.claude.ai/vms/linux/x64/2a762adfc2eea13eca0d113a2e6452ff00ae3f62/rootfs.vhdx.zst"
-          ls -la rootfs.vhdx.zst
-          echo "SIZE_BYTES=$(stat -c%s rootfs.vhdx.zst)" >> "$GITHUB_ENV"
+          SIZE=$(stat -c%s rootfs.vhdx.zst)
+          echo "rootfs.vhdx.zst size: $SIZE bytes ($(echo "scale=1; $SIZE/1073741824" | bc) GB)" >> "$GITHUB_STEP_SUMMARY"
+          echo "SIZE_BYTES=$SIZE" >> "$GITHUB_ENV"
       - name: Publish Release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create claude-vm-2a762adf rootfs.vhdx.zst \
+          if gh release create claude-vm-2a762adf rootfs.vhdx.zst \
             --repo "${{ github.repository }}" \
             --title "Claude VM rootfs (2a762adf)" \
-            --notes "Mirrored from downloads.claude.ai/vms/linux/x64/2a762adfc2eea13eca0d113a2e6452ff00ae3f62/rootfs.vhdx.zst"
-          echo "Release published"
+            --notes "Mirrored from downloads.claude.ai" 2>release_err.txt; then
+            echo "Release published OK" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "### Release failed" >> "$GITHUB_STEP_SUMMARY"
+            cat release_err.txt >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
