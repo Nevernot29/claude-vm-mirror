@@ -8,40 +8,24 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
-      - name: Download rootfs.vhdx.zst from Anthropic
+      - name: Download 3 files from Anthropic
         run: |
-          curl -sSL --retry 3 -o rootfs.vhdx.zst "https://downloads.claude.ai/vms/linux/x64/2a762adfc2eea13eca0d113a2e6452ff00ae3f62/rootfs.vhdx.zst"
-          SIZE=$(stat -c%s rootfs.vhdx.zst)
-          echo "SIZE_BYTES=$SIZE" | tee size.txt
-          ls -la rootfs.vhdx.zst | tee -a size.txt
-          echo "SHA256=$(sha256sum rootfs.vhdx.zst | cut -d' ' -f1)" | tee -a size.txt
-
-      - name: Publish (auto-split if >2GB)
-        continue-on-error: true
+          BASE="https://downloads.claude.ai/vms/linux/x64/369dcc93de0d79c69b486e0950ce5949f1a9076a"
+          for f in rootfs.vhdx.zst vmlinuz.zst initrd.zst; do
+            curl -sSL --retry 3 -o "$f" "$BASE/$f"
+            echo "$f size=$(stat -c%s $f) sha256=$(sha256sum $f | cut -d' ' -f1)" | tee -a sizes.txt
+          done
+      - name: Publish release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -x
-          SIZE=$(stat -c%s rootfs.vhdx.zst)
-          if [ "$SIZE" -gt 2000000000 ]; then
-            echo "File >2GB, splitting..." | tee release_err.txt
-            split -b 1900M -d rootfs.vhdx.zst part_
-            ls -la part_* >> release_err.txt
-            gh release create claude-vm-2a762adf part_* \
-              --repo "${{ github.repository }}" \
-              --title "Claude VM rootfs (2a762adf)" 2>&1 | tee -a release_err.txt
-          else
-            echo "File <=2GB, uploading directly" | tee release_err.txt
-            gh release create claude-vm-2a762adf rootfs.vhdx.zst \
-              --repo "${{ github.repository }}" \
-              --title "Claude VM rootfs (2a762adf)" 2>&1 | tee -a release_err.txt
-          fi
-          echo "PUBLISH_EXIT=${PIPESTATUS[0]}" | tee -a release_err.txt
-
+          gh release create claude-vm-369dcc93 rootfs.vhdx.zst vmlinuz.zst initrd.zst \
+            --repo "${{ github.repository }}" \
+            --title "Claude VM bundle 369dcc93" 2>&1 | tee release_err.txt
       - name: Report via issue
         if: always()
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          BODY="$( { echo '### size'; cat size.txt 2>/dev/null; echo; echo '### release_err'; cat release_err.txt 2>/dev/null; } )"
-          gh issue create --repo "${{ github.repository }}" --title "diag $(date -u +%s)" --body "$BODY" || true
+          gh issue create --repo "${{ github.repository }}" --title "diag $(date -u +%s)" --body "$( { echo '### sizes'; cat sizes.txt 2>/dev/null; echo; echo '### release_err'; cat release_err.txt 2>/dev/null; } )" || true
